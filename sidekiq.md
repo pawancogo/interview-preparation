@@ -907,7 +907,7 @@ end
 
 The `whenever` gem provides a Ruby DSL for writing cron jobs.
 
-**Production Setup:**
+**Setup:**
 ```ruby
 # Gemfile
 gem 'whenever'
@@ -915,16 +915,7 @@ gem 'whenever'
 # Generate schedule.rb
 bundle exec wheneverize .
 
-# config/schedule.rb - Production Configuration
-set :environment, ENV['RAILS_ENV'] || :production
-set :output, lambda { "#{path}/log/cron.log" }
-set :job_template, "/bin/bash -l -c 'cd #{path} && :job'"
-set :bundle_command, 'RAILS_ENV=:environment bundle exec'
-
-# Error handling
-job_type :rake, "cd :path && :bundle_command rake :task :output"
-
-# Production cron jobs
+# Edit config/schedule.rb
 every 1.day, at: '2:00 am' do
   rake "cleanup:old_records"
 end
@@ -933,93 +924,29 @@ every :monday, at: '9:00 am' do
   rake "reports:weekly"
 end
 
-every 1.hour do
-  rake "health_check:run"
-end
-
-# Database maintenance
-every :sunday, at: '3:00 am' do
-  rake "db:maintenance"
-end
-
-# Conditional jobs based on environment
-if environment == 'production'
-  every 1.day, at: '1:00 am' do
-    command "backup_database.sh"
-  end
-
-  every 15.minutes do
-    rake "monitoring:check_queue_size"
-  end
-end
-
-# Staging specific jobs
-if environment == 'staging'
-  every 1.day, at: '4:00 am' do
-    rake "cleanup:staging_data"
-  end
-end
-```
-
-**Production Deployment:**
-```ruby
-# Capistrano deployment task
-# config/deploy.rb
-namespace :deploy do
-  desc 'Update cron jobs'
-  task :update_cron do
-    on roles(:app) do
-      within current_path do
-        execute :bundle, :exec, :whenever, '--update-crontab', fetch(:application)
-      end
-    end
-  end
-
-  after :deploy, :update_cron
-
-  desc 'Clear cron jobs'
-  task :clear_cron do
-    on roles(:app) do
-      execute :bundle, :exec, :whenever, '--clear-crontab', fetch(:application)
-    end
-  end
-end
+# Update crontab
+whenever --update-crontab
 ```
 
 **Advanced Whenever Features:**
 ```ruby
 # config/schedule.rb
-require 'tzinfo'
+set :environment, :production
+set :output, 'log/cron.log'
 
-# Time zone handling
-set :chronic_options, hours24: true
-set :timezone, 'UTC'
-
-# Complex scheduling
-every '0 9-17 * * 1-5' do  # Business hours, weekdays
-  rake "business_metrics:update"
+every 1.day, at: '2:00 am' do
+  rake "cleanup:old_records"
 end
 
-every '30 8 1 * *' do  # First day of month at 8:30 AM
-  rake "billing:monthly_cycle"
+every :monday, at: '9:00 am' do
+  runner "ReportMailer.weekly_report.deliver_now"
 end
 
-# Job with arguments
-every 1.day do
-  rake "cleanup:old_records[90]"  # Pass arguments to rake task
-end
-
-# Multiple commands
-every 1.hour do
-  command "echo 'Starting hourly tasks'"
-  rake "cache:clear"
-  rake "temp:cleanup"
-  command "echo 'Hourly tasks completed'"
-end
-
-# Error handling in jobs
-every 1.day do
-  command "backup.sh 2>&1 | tee -a log/backup.log || echo 'Backup failed' | mail -s 'Backup Alert' admin@example.com"
+# Conditional jobs
+if @environment == 'production'
+  every 1.hour do
+    command "backup_database.sh"
+  end
 end
 ```
 
